@@ -17,11 +17,15 @@ const currentIcon = document.querySelector("#current-icon");
 const feelsLike = document.querySelector("#feels-like");
 const humidity = document.querySelector("#humidity");
 const wind = document.querySelector("#wind");
+const weatherSource = document.querySelector("#weather-source");
+const receivedTime = document.querySelector("#received-time");
 const weeklyWeather = document.querySelector("#weekly-weather");
 const forecastList = document.querySelector("#forecast-list");
 const forecastCard = document.querySelector("#forecast-card");
 const numberFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
 const weekdayFormat = new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" });
+const receiptFormat = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" });
+const cacheDuration = 30 * 60 * 1000;
 const unknownCondition = { label: "نامشخص", icon: "❔" };
 const weatherGroups = [
     { codes: [0], label: "صاف", icon: "☀️", nightIcon: "🌙" },
@@ -111,13 +115,49 @@ async function fetchWeather(city) {
         forecast_days: "7"
     });
     const data = await fetchJson(url);
-    if (!data?.current || typeof data.current !== "object" || Array.isArray(data.current)) {
-        throw new Error("Missing current weather");
-    }
-    if (!Array.isArray(data.daily?.time) || data.daily.time.length !== 7) {
-        throw new Error("Missing seven-day forecast");
+    if (!isValidWeather(data)) {
+        throw new Error("Invalid weather response");
     }
     return data;
+}
+
+// Check the weather structure before using either network or cached data.
+function isValidWeather(data) {
+    return data?.current !== null && typeof data?.current === "object" &&
+        !Array.isArray(data.current) && Array.isArray(data.daily?.time) && data.daily.time.length === 7;
+}
+
+// Keep storage failures from interrupting searches in the current session.
+function readStorage(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key));
+    } catch {
+        return null;
+    }
+}
+
+// Store a JSON value when browser storage is available.
+function saveStorage(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // The dashboard still works when storage is disabled or full.
+    }
+}
+
+// Share cached weather across searches for the same coordinates.
+function weatherKey(city) {
+    return `myweather:forecast:${city.latitude},${city.longitude}`;
+}
+
+// Read the saved response and reject invalid timestamps or damaged records.
+function readWeatherCache(key) {
+    const saved = readStorage(key);
+    if (Number.isFinite(saved?.receivedAt) && saved.receivedAt > 0 &&
+        saved.receivedAt <= Date.now() && isValidWeather(saved.data)) {
+        return saved;
+    }
+    return null;
 }
 
 // Use one WMO code table for both current and forecast conditions.
@@ -188,16 +228,37 @@ function renderForecast(daily) {
     weeklyWeather.hidden = false;
 }
 
-// Load the selected city's weather and keep the previous view on failure.
+// Render both weather panels and show when the response was received.
+function renderWeather(city, record, fromCache) {
+    renderCurrent(city, record.data.current);
+    renderForecast(record.data.daily);
+
+    const ageInMinutes = Math.floor((Date.now() - record.receivedAt) / 60000);
+    weatherSource.textContent = fromCache ?
+        `حافظهٔ موقت · ${numberFormat.format(ageInMinutes)} دقیقه پیش` : "آخرین دریافت";
+    receivedTime.dateTime = new Date(record.receivedAt).toISOString();
+    receivedTime.textContent = receiptFormat.format(record.receivedAt);
+    renderResults([]);
+    currentTitle.focus({ preventScroll: true });
+}
+
+// Reuse fresh cached weather and replace older records after a successful fetch.
 async function showCity(city) {
+    const key = weatherKey(city);
+    const saved = readWeatherCache(key);
+    if (saved && Date.now() - saved.receivedAt < cacheDuration) {
+        renderWeather(city, saved, true);
+        showMessage("");
+        return;
+    }
+
     showMessage(`در حال دریافت وضعیت هوای ${city.name}…`);
     try {
         const data = await fetchWeather(city);
-        renderCurrent(city, data.current);
-        renderForecast(data.daily);
-        renderResults([]);
+        const record = { data, receivedAt: Date.now() };
+        saveStorage(key, record);
+        renderWeather(city, record, false);
         showMessage("");
-        currentTitle.focus({ preventScroll: true });
     } catch {
         showMessage(`دریافت وضعیت هوای ${city.name} انجام نشد. دوباره تلاش کنید.`, true);
     }
