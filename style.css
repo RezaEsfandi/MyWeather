@@ -256,11 +256,11 @@ button:disabled {
     overflow: hidden;
     padding: clamp(1rem, 4vw, 2.15rem);
     border-radius: 1.45rem;
-    background: linear-gradient(120deg, #123f97, #215ac0 67%, #2f70cf);
     color: white;
     box-shadow: 0 13px 35px rgb(31 84 164 / 18%);
 }
 
+.empty-view,
 .weather-day {
     background: linear-gradient(120deg, #123f97, #215ac0 67%, #2f70cf);
 }

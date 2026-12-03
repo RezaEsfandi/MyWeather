@@ -6,6 +6,30 @@ const searchButton = document.querySelector("#search-button");
 const message = document.querySelector("#message");
 const cityResults = document.querySelector("#city-results");
 const resultsList = document.querySelector("#results-list");
+const emptyView = document.querySelector("#empty-view");
+const currentWeather = document.querySelector("#current-weather");
+const currentTitle = document.querySelector("#current-title");
+const currentCity = document.querySelector("#current-city");
+const currentCountry = document.querySelector("#current-country");
+const currentTemperature = document.querySelector("#current-temperature");
+const currentDescription = document.querySelector("#current-description");
+const currentIcon = document.querySelector("#current-icon");
+const feelsLike = document.querySelector("#feels-like");
+const humidity = document.querySelector("#humidity");
+const wind = document.querySelector("#wind");
+const numberFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
+const weatherGroups = [
+    { codes: [0], label: "صاف", icon: "☀️", nightIcon: "🌙" },
+    { codes: [1, 2], label: "کمی ابری", icon: "🌤️" },
+    { codes: [3], label: "ابری", icon: "☁️" },
+    { codes: [45, 48], label: "مه", icon: "🌫️" },
+    { codes: [51, 53, 55, 56, 57], label: "نم‌نم باران", icon: "🌦️" },
+    { codes: [61, 63, 65, 66, 67], label: "باران", icon: "🌧️" },
+    { codes: [71, 73, 75, 77], label: "برف", icon: "❄️" },
+    { codes: [80, 81, 82], label: "رگبار باران", icon: "🌧️" },
+    { codes: [85, 86], label: "رگبار برف", icon: "🌨️" },
+    { codes: [95, 96, 99], label: "رعد و برق", icon: "⛈️" }
+];
 let matchingCities = [];
 
 // Show search feedback in the page and announce it to screen readers.
@@ -70,10 +94,71 @@ function renderResults(cities) {
     cityResults.hidden = cities.length === 0;
 }
 
-// Confirm which city the user selected.
-function showCity(city) {
-    renderResults([]);
-    showMessage(`شهر انتخاب‌شده: ${city.name}`);
+// Get weather at the selected coordinates using the city's local timezone.
+async function fetchWeather(city) {
+    const url = new URL("https://api.open-meteo.com/v1/forecast");
+    url.search = new URLSearchParams({
+        latitude: city.latitude,
+        longitude: city.longitude,
+        current: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
+        daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        timezone: "auto",
+        forecast_days: "7"
+    });
+    const data = await fetchJson(url);
+    if (!data?.current || typeof data.current !== "object" || Array.isArray(data.current)) {
+        throw new Error("Missing current weather");
+    }
+    return data;
+}
+
+// Use one WMO code table for both current and forecast conditions.
+function getWeatherCondition(code) {
+    for (const group of weatherGroups) {
+        if (group.codes.includes(code)) {
+            return group;
+        }
+    }
+    return { label: "نامشخص", icon: "❔" };
+}
+
+// Format measurements with Persian digits and leave missing values unlabeled.
+function formatMeasurement(value, unit, separator = "") {
+    return Number.isFinite(value) ? `${numberFormat.format(value)}${separator}${unit}` : "—";
+}
+
+// Render current measurements and apply the day or night class.
+function renderCurrent(city, current) {
+    const condition = getWeatherCondition(current.weather_code);
+    const isNight = current.is_day === 0;
+    const isDay = current.is_day === 1;
+
+    currentCity.textContent = city.name;
+    currentCountry.textContent = city.country || "کشور نامشخص";
+    currentTemperature.textContent = formatMeasurement(current.temperature_2m, "°C");
+    currentDescription.textContent = condition.label;
+    currentIcon.textContent = isNight ? condition.nightIcon || condition.icon : condition.icon;
+    feelsLike.textContent = formatMeasurement(current.apparent_temperature, "°C");
+    humidity.textContent = formatMeasurement(current.relative_humidity_2m, "٪");
+    wind.textContent = formatMeasurement(current.wind_speed_10m, "کیلومتر بر ساعت", " ");
+    currentWeather.classList.toggle("weather-day", isDay);
+    currentWeather.classList.toggle("weather-night", isNight);
+    emptyView.hidden = true;
+    currentWeather.hidden = false;
+}
+
+// Load the selected city's weather and keep the previous view on failure.
+async function showCity(city) {
+    showMessage(`در حال دریافت وضعیت هوای ${city.name}…`);
+    try {
+        const data = await fetchWeather(city);
+        renderCurrent(city, data.current);
+        renderResults([]);
+        showMessage("");
+        currentTitle.focus({ preventScroll: true });
+    } catch {
+        showMessage(`دریافت وضعیت هوای ${city.name} انجام نشد. دوباره تلاش کنید.`, true);
+    }
 }
 
 // Handle both the search button and Enter through the form.
@@ -100,7 +185,7 @@ async function handleSearch(event) {
         if (cities.length === 0) {
             showMessage("شهری با این نام پیدا نشد", true);
         } else if (cities.length === 1) {
-            showCity(cities[0]);
+            await showCity(cities[0]);
         } else {
             renderResults(cities);
             showMessage("");
@@ -113,10 +198,15 @@ async function handleSearch(event) {
 }
 
 // Select the city represented by a result button.
-function handleResultClick(event) {
+async function handleResultClick(event) {
     const button = event.target.closest("button[data-index]");
     if (button && !searchButton.disabled) {
-        showCity(matchingCities[button.dataset.index]);
+        setBusy(true);
+        try {
+            await showCity(matchingCities[button.dataset.index]);
+        } finally {
+            setBusy(false);
+        }
     }
 }
 
