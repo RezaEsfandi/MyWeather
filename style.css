@@ -270,6 +270,7 @@ button:disabled {
 }
 
 .empty-view,
+.current-weather,
 .weather-day {
     background: linear-gradient(120deg, #123f97, #215ac0 67%, #2f70cf);
 }
@@ -400,6 +401,14 @@ button:disabled {
     margin-block-start: 0.9rem;
     color: #edf4ff;
     font-size: 0.875rem;
+}
+
+.stale-label {
+    padding-inline: 0.55rem;
+    border-radius: 0.35rem;
+    background: #ffe4a3;
+    color: #512d04;
+    font-weight: bold;
 }
 
 /* Seven-day forecast and temperature lines. */

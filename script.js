@@ -19,6 +19,7 @@ const humidity = document.querySelector("#humidity");
 const wind = document.querySelector("#wind");
 const weatherSource = document.querySelector("#weather-source");
 const receivedTime = document.querySelector("#received-time");
+const staleLabel = document.querySelector("#stale-label");
 const weeklyWeather = document.querySelector("#weekly-weather");
 const forecastList = document.querySelector("#forecast-list");
 const forecastCard = document.querySelector("#forecast-card");
@@ -56,9 +57,9 @@ function setBusy(isBusy) {
     }
 }
 
-// Get JSON and treat unsuccessful HTTP responses as errors.
+// Check the HTTP status and time out a connection that stops responding.
 async function fetchJson(url) {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout?.(15000) });
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
     }
@@ -228,13 +229,14 @@ function renderForecast(daily) {
     weeklyWeather.hidden = false;
 }
 
-// Render both weather panels and show when the response was received.
-function renderWeather(city, record, fromCache) {
+// Render both weather panels and identify cached or outdated data.
+function renderWeather(city, record, source) {
     renderCurrent(city, record.data.current);
     renderForecast(record.data.daily);
 
     const ageInMinutes = Math.floor((Date.now() - record.receivedAt) / 60000);
-    weatherSource.textContent = fromCache ?
+    staleLabel.hidden = source !== "stale";
+    weatherSource.textContent = source === "cache" ?
         `حافظهٔ موقت · ${numberFormat.format(ageInMinutes)} دقیقه پیش` : "آخرین دریافت";
     receivedTime.dateTime = new Date(record.receivedAt).toISOString();
     receivedTime.textContent = receiptFormat.format(record.receivedAt);
@@ -247,21 +249,29 @@ async function showCity(city) {
     const key = weatherKey(city);
     const saved = readWeatherCache(key);
     if (saved && Date.now() - saved.receivedAt < cacheDuration) {
-        renderWeather(city, saved, true);
+        renderWeather(city, saved, "cache");
         showMessage("");
         return;
     }
 
     showMessage(`در حال دریافت وضعیت هوای ${city.name}…`);
+    let data;
     try {
-        const data = await fetchWeather(city);
-        const record = { data, receivedAt: Date.now() };
-        saveStorage(key, record);
-        renderWeather(city, record, false);
-        showMessage("");
+        data = await fetchWeather(city);
     } catch {
-        showMessage(`دریافت وضعیت هوای ${city.name} انجام نشد. دوباره تلاش کنید.`, true);
+        if (saved) {
+            renderWeather(city, saved, "stale");
+            showMessage("دریافت دادهٔ تازه ممکن نبود. آخرین دادهٔ ذخیره‌شده نمایش داده می‌شود.", true);
+        } else {
+            showMessage(`دریافت وضعیت هوای ${city.name} انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.`, true);
+        }
+        return;
     }
+
+    const record = { data, receivedAt: Date.now() };
+    saveStorage(key, record);
+    renderWeather(city, record, "live");
+    showMessage("");
 }
 
 // Handle both the search button and Enter through the form.
