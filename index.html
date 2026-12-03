@@ -73,6 +73,18 @@
             <h2 id="forecast-title">پیش‌بینی هفت‌روزه</h2>
             <ul id="forecast-list" class="forecast-list"></ul>
         </section>
+
+        <template id="forecast-card">
+            <li class="forecast-card">
+                <h3 class="forecast-day"></h3>
+                <span class="forecast-icon" role="img"></span>
+                <p class="forecast-temperatures">
+                    <strong><span class="visually-hidden">بیشترین دما </span><bdi class="forecast-high" dir="ltr"></bdi></strong>
+                    <span><span class="visually-hidden">کمترین دما </span><bdi class="forecast-low" dir="ltr"></bdi></span>
+                </p>
+                <p class="forecast-rain"></p>
+            </li>
+        </template>
     </main>
 
     <footer class="page-width site-footer">

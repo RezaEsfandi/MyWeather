@@ -57,6 +57,15 @@ button:disabled {
     outline-offset: 3px;
 }
 
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+}
+
 .page-width {
     width: min(100% - 2rem, 67.5rem);
     margin-inline: auto;
@@ -419,6 +428,11 @@ button:disabled {
     font-size: 1.9rem;
 }
 
+.forecast-icon-unknown {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
 .forecast-temperatures {
     display: flex;
     flex-wrap: wrap;
@@ -458,7 +472,7 @@ button:disabled {
     }
 
     .forecast-card {
-        grid-template-columns: minmax(0, 1fr) 2rem minmax(0, 1.3fr) minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) minmax(2rem, 0.85fr) minmax(0, 1.3fr) minmax(0, 1fr);
         align-items: center;
         gap: 0.3rem;
         padding: 0.65rem 0.55rem;

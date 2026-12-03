@@ -17,7 +17,12 @@ const currentIcon = document.querySelector("#current-icon");
 const feelsLike = document.querySelector("#feels-like");
 const humidity = document.querySelector("#humidity");
 const wind = document.querySelector("#wind");
+const weeklyWeather = document.querySelector("#weekly-weather");
+const forecastList = document.querySelector("#forecast-list");
+const forecastCard = document.querySelector("#forecast-card");
 const numberFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
+const weekdayFormat = new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" });
+const unknownCondition = { label: "نامشخص", icon: "❔" };
 const weatherGroups = [
     { codes: [0], label: "صاف", icon: "☀️", nightIcon: "🌙" },
     { codes: [1, 2], label: "کمی ابری", icon: "🌤️" },
@@ -109,6 +114,9 @@ async function fetchWeather(city) {
     if (!data?.current || typeof data.current !== "object" || Array.isArray(data.current)) {
         throw new Error("Missing current weather");
     }
+    if (!Array.isArray(data.daily?.time) || data.daily.time.length !== 7) {
+        throw new Error("Missing seven-day forecast");
+    }
     return data;
 }
 
@@ -119,7 +127,7 @@ function getWeatherCondition(code) {
             return group;
         }
     }
-    return { label: "نامشخص", icon: "❔" };
+    return unknownCondition;
 }
 
 // Format measurements with Persian digits and leave missing values unlabeled.
@@ -147,12 +155,46 @@ function renderCurrent(city, current) {
     currentWeather.hidden = false;
 }
 
+// Read the date in UTC so western time zones use the correct weekday.
+function formatWeekday(date, index) {
+    if (index === 0) {
+        return "امروز";
+    }
+    const day = new Date(`${date}T00:00:00Z`);
+    return Number.isNaN(day.getTime()) ? "نامشخص" : weekdayFormat.format(day);
+}
+
+// Build seven forecast cards from parallel daily arrays.
+function renderForecast(daily) {
+    const cards = document.createDocumentFragment();
+    for (const [index, date] of daily.time.entries()) {
+        const card = forecastCard.content.cloneNode(true);
+        const condition = getWeatherCondition(daily.weather_code?.[index]);
+        const icon = card.querySelector(".forecast-icon");
+        const isUnknown = condition === unknownCondition;
+        const rain = formatMeasurement(daily.precipitation_probability_max?.[index], "٪");
+
+        card.querySelector(".forecast-day").textContent = formatWeekday(date, index);
+        icon.textContent = isUnknown ? condition.label : condition.icon;
+        icon.setAttribute("aria-label", condition.label);
+        icon.title = condition.label;
+        icon.classList.toggle("forecast-icon-unknown", isUnknown);
+        card.querySelector(".forecast-high").textContent = formatMeasurement(daily.temperature_2m_max?.[index], "°C");
+        card.querySelector(".forecast-low").textContent = formatMeasurement(daily.temperature_2m_min?.[index], "°C");
+        card.querySelector(".forecast-rain").textContent = `بارش ${rain}`;
+        cards.append(card);
+    }
+    forecastList.replaceChildren(cards);
+    weeklyWeather.hidden = false;
+}
+
 // Load the selected city's weather and keep the previous view on failure.
 async function showCity(city) {
     showMessage(`در حال دریافت وضعیت هوای ${city.name}…`);
     try {
         const data = await fetchWeather(city);
         renderCurrent(city, data.current);
+        renderForecast(data.daily);
         renderResults([]);
         showMessage("");
         currentTitle.focus({ preventScroll: true });
