@@ -1,3 +1,12 @@
+/* Bundle the Estedad variable font with the site. */
+@font-face {
+    font-family: Estedad;
+    src: url("./fonts/Estedad-8.5.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+}
+
 /* Color palette and base typography. */
 :root {
     color-scheme: light;
@@ -23,7 +32,7 @@ body {
     min-height: 100vh;
     color: var(--ink);
     background: radial-gradient(ellipse at 12% 12%, #dceaff, transparent 43%), #f0f5fc;
-    font-family: Vazirmatn, Tahoma, Arial, sans-serif;
+    font-family: Estedad, Tahoma, Arial, sans-serif;
     font-size: 1rem;
     line-height: 1.65;
 }
@@ -36,6 +45,12 @@ ul,
 dl,
 dd {
     margin: 0;
+}
+
+h1,
+h2,
+h3 {
+    font-weight: 650;
 }
 
 button,
@@ -398,6 +413,7 @@ button:disabled {
     direction: ltr;
     unicode-bidi: isolate;
     font-size: clamp(2.6rem, 8vw, 4.5rem);
+    font-weight: 650;
     line-height: 1.1;
 }
 
