@@ -1,0 +1,9 @@
+/* Base sizing and typography. */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Tahoma, Arial, sans-serif;
+}

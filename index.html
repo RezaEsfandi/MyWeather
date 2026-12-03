@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="هوای فعلی و پیش‌بینی هفت‌روزهٔ شهرها">
+    <title>هوای شهر من</title>
+    <link rel="stylesheet" href="./style.css">
+    <script src="./script.js" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="page-width header-inner">
+            <div class="brand">
+                <span class="brand-icon" aria-hidden="true">☀</span>
+                <h1>هوای شهر من</h1>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-width dashboard">
+        <section class="search-panel" aria-labelledby="search-title">
+            <h2 id="search-title"><label for="city-input">جستجوی شهر</label></h2>
+            <form id="search-form" role="search">
+                <div class="search-field">
+                    <span class="search-icon" aria-hidden="true"></span>
+                    <input type="search" id="city-input" name="city" dir="auto"
+                        placeholder="نام شهر، مثلاً تبریز" autocomplete="off">
+                </div>
+                <button type="submit" id="search-button" class="search-button">جستجو</button>
+            </form>
+            <p id="message" class="message" role="status"></p>
+            <section id="city-results" class="city-results" aria-labelledby="results-title" hidden>
+                <h3 id="results-title">شهر موردنظر را انتخاب کنید</h3>
+                <ul id="results-list" class="results-list"></ul>
+            </section>
+        </section>
+
+        <section id="empty-view" class="empty-view" aria-labelledby="empty-title">
+            <span class="empty-icon" aria-hidden="true">🌤️</span>
+            <h2 id="empty-title">هوای فعلی و پیش‌بینی هفت‌روزه</h2>
+            <p>برای دیدن وضعیت هوا، نام یک شهر را جستجو کنید.</p>
+        </section>
+    </main>
+
+    <footer class="page-width site-footer">
+        <span>داده‌های هواشناسی از <a href="https://open-meteo.com/" dir="ltr">Open-Meteo</a></span>
+    </footer>
+</body>
+</html>
