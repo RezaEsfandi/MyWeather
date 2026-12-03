@@ -27,11 +27,14 @@ const weeklyWeather = document.querySelector("#weekly-weather");
 const forecastList = document.querySelector("#forecast-list");
 const forecastCard = document.querySelector("#forecast-card");
 const numberFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
+const coordinateFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 8 });
 const weekdayFormat = new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" });
+const forecastDateFormat = new Intl.DateTimeFormat("en", { dateStyle: "short", timeZone: "UTC" });
 const receiptFormat = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" });
 const cacheDuration = 30 * 60 * 1000;
 const unitKey = "myweather:temperature-unit";
 const recentKey = "myweather:recent-cities";
+const dailyFields = ["weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max"];
 const unknownCondition = { label: "نامشخص", icon: "❔" };
 const weatherGroups = [
     { codes: [0], label: "صاف", icon: "☀️", nightIcon: "🌙" },
@@ -46,6 +49,7 @@ const weatherGroups = [
     { codes: [95, 96, 99], label: "رعد و برق", icon: "⛈️" }
 ];
 let matchingCities = [];
+let matchingSearchName = "";
 let displayedWeather = null;
 let unit = readStorage(unitKey) === "F" ? "F" : "C";
 const savedCities = readStorage(recentKey);
@@ -90,10 +94,17 @@ async function searchCities(name) {
     return Array.isArray(data?.results) ? data.results.filter(isValidCity).slice(0, 5) : [];
 }
 
-// Replace the result list with selectable cities and their regions.
-function renderResults(cities) {
+// Build a label for comparing and displaying cities with the same name.
+function cityRegion(city) {
+    return `${city.admin1 || "استان نامشخص"}، ${city.country || "کشور نامشخص"}`;
+}
+
+// Add coordinates only when name, province, and country do not distinguish results.
+function renderResults(cities, searchName = "") {
     matchingCities = cities;
+    matchingSearchName = searchName;
     resultsList.replaceChildren();
+    const labels = cities.map(city => `${city.name} · ${cityRegion(city)}`);
     for (const [index, city] of cities.entries()) {
         const item = document.createElement("li");
         const button = document.createElement("button");
@@ -105,8 +116,16 @@ function renderResults(cities) {
         button.dataset.index = index;
         name.textContent = city.name;
         region.className = "result-meta";
-        region.textContent = `${city.admin1 || "استان نامشخص"}، ${city.country || "کشور نامشخص"}`;
+        region.textContent = cityRegion(city);
         button.append(name, region);
+        const label = labels[index];
+        if (labels.indexOf(label) !== labels.lastIndexOf(label)) {
+            const coordinates = document.createElement("bdi");
+            coordinates.className = "result-meta";
+            coordinates.dir = "ltr";
+            coordinates.textContent = `${coordinateFormat.format(city.latitude)}، ${coordinateFormat.format(city.longitude)}`;
+            button.append(coordinates);
+        }
         item.append(button);
         resultsList.append(item);
     }
@@ -134,19 +153,42 @@ function renderRecentCities() {
     recentSection.hidden = recentCities.length === 0;
 }
 
-// Keep the newest five distinct cities, moving a revisit to the front.
-function rememberCity(city) {
+// Keep five distinct cities and preserve recent search names for offline use.
+function rememberCity(city, searchName) {
     const { name, latitude, longitude, country, admin1 } = city;
     const key = weatherKey(city);
-    const next = [{ name, latitude, longitude, country, admin1 }];
+    const searches = new Set(searchName ? [searchName.toLowerCase()] : []);
+    const others = [];
     for (const previous of recentCities) {
-        if (next.length < 5 && weatherKey(previous) !== key) {
-            next.push(previous);
+        if (weatherKey(previous) === key) {
+            if (Array.isArray(previous.searches)) {
+                for (const query of previous.searches) {
+                    if (typeof query === "string") {
+                        searches.add(query);
+                    }
+                }
+            }
+        } else if (others.length < 4) {
+            others.push(previous);
         }
     }
-    recentCities = next;
+    recentCities = [{ name, latitude, longitude, country, admin1, searches: [...searches].slice(0, 5) }, ...others];
     saveStorage(recentKey, recentCities);
     renderRecentCities();
+}
+
+// Find previously viewed matches that still have valid weather in storage.
+function findCachedCities(name) {
+    const query = name.toLowerCase();
+    const cities = [];
+    for (const city of recentCities) {
+        const matchesName = city.name.trim().toLowerCase() === query;
+        const matchesSearch = Array.isArray(city.searches) && city.searches.includes(query);
+        if ((matchesName || matchesSearch) && readWeatherCache(weatherKey(city))) {
+            cities.push(city);
+        }
+    }
+    return cities;
 }
 
 // Get weather at the selected coordinates using the city's local timezone.
@@ -156,7 +198,7 @@ async function fetchWeather(city) {
         latitude: city.latitude,
         longitude: city.longitude,
         current: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
-        daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        daily: dailyFields.join(","),
         timezone: "auto",
         forecast_days: "7"
     });
@@ -169,8 +211,12 @@ async function fetchWeather(city) {
 
 // Check the weather structure before using either network or cached data.
 function isValidWeather(data) {
-    return data?.current !== null && typeof data?.current === "object" &&
-        !Array.isArray(data.current) && Array.isArray(data.daily?.time) && data.daily.time.length === 7;
+    const current = data?.current;
+    const daily = data?.daily;
+    return current !== null && typeof current === "object" &&
+        !Array.isArray(current) && Array.isArray(daily?.time) && daily.time.length === 7 &&
+        daily.time.every(date => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) &&
+        dailyFields.every(field => Array.isArray(daily[field]) && daily[field].length === 7);
 }
 
 // Keep storage failures from interrupting searches in the current session.
@@ -244,7 +290,7 @@ function toggleUnit() {
     updateUnitButton();
     if (displayedWeather) {
         renderCurrent(displayedWeather.city, displayedWeather.data.current);
-        renderForecast(displayedWeather.data.daily);
+        renderForecast(displayedWeather.data);
     }
 }
 
@@ -268,18 +314,29 @@ function renderCurrent(city, current) {
     currentWeather.hidden = false;
 }
 
-// Read the date in UTC so western time zones use the correct weekday.
-function formatWeekday(date, index) {
-    if (index === 0) {
-        return "امروز";
+// Compare forecast dates with the current calendar date in the selected city.
+function formatCityToday(timeZone) {
+    const now = new Date();
+    try {
+        return new Intl.DateTimeFormat("en", { dateStyle: "short", timeZone }).format(now);
+    } catch {
+        return forecastDateFormat.format(now);
     }
+}
+
+// Use the date itself so saved forecasts label the correct day.
+function formatWeekday(date, today) {
     const day = new Date(`${date}T00:00:00Z`);
-    return Number.isNaN(day.getTime()) ? "نامشخص" : weekdayFormat.format(day);
+    if (Number.isNaN(day.getTime())) {
+        return "نامشخص";
+    }
+    return forecastDateFormat.format(day) === today ? "امروز" : weekdayFormat.format(day);
 }
 
 // Build seven forecast cards from parallel daily arrays.
-function renderForecast(daily) {
+function renderForecast({ daily, timezone }) {
     const cards = document.createDocumentFragment();
+    const today = formatCityToday(timezone);
     for (const [index, date] of daily.time.entries()) {
         const card = forecastCard.content.cloneNode(true);
         const condition = getWeatherCondition(daily.weather_code?.[index]);
@@ -287,7 +344,7 @@ function renderForecast(daily) {
         const isUnknown = condition === unknownCondition;
         const rain = formatMeasurement(daily.precipitation_probability_max?.[index], "٪");
 
-        card.querySelector(".forecast-day").textContent = formatWeekday(date, index);
+        card.querySelector(".forecast-day").textContent = formatWeekday(date, today);
         icon.textContent = isUnknown ? condition.label : condition.icon;
         icon.setAttribute("aria-label", condition.label);
         icon.title = condition.label;
@@ -302,10 +359,10 @@ function renderForecast(daily) {
 }
 
 // Render both weather panels and identify cached or outdated data.
-function renderWeather(city, record, source) {
+function renderWeather(city, record, source, searchName) {
     displayedWeather = { city, data: record.data };
     renderCurrent(city, record.data.current);
-    renderForecast(record.data.daily);
+    renderForecast(record.data);
 
     const ageInMinutes = Math.floor((Date.now() - record.receivedAt) / 60000);
     staleLabel.hidden = source !== "stale";
@@ -313,17 +370,17 @@ function renderWeather(city, record, source) {
         `حافظهٔ موقت · ${numberFormat.format(ageInMinutes)} دقیقه پیش` : "آخرین دریافت";
     receivedTime.dateTime = new Date(record.receivedAt).toISOString();
     receivedTime.textContent = receiptFormat.format(record.receivedAt);
-    rememberCity(city);
+    rememberCity(city, searchName);
     renderResults([]);
     currentTitle.focus({ preventScroll: true });
 }
 
 // Reuse fresh cached weather and replace older records after a successful fetch.
-async function showCity(city) {
+async function showCity(city, searchName = "") {
     const key = weatherKey(city);
     const saved = readWeatherCache(key);
     if (saved && Date.now() - saved.receivedAt < cacheDuration) {
-        renderWeather(city, saved, "cache");
+        renderWeather(city, saved, "cache", searchName);
         showMessage("");
         return;
     }
@@ -334,7 +391,7 @@ async function showCity(city) {
         data = await fetchWeather(city);
     } catch {
         if (saved) {
-            renderWeather(city, saved, "stale");
+            renderWeather(city, saved, "stale", searchName);
             showMessage("دریافت دادهٔ تازه ممکن نبود. آخرین دادهٔ ذخیره‌شده نمایش داده می‌شود.", true);
         } else {
             showMessage(`دریافت وضعیت هوای ${city.name} انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.`, true);
@@ -344,7 +401,7 @@ async function showCity(city) {
 
     const record = { data, receivedAt: Date.now() };
     saveStorage(key, record);
-    renderWeather(city, record, "live");
+    renderWeather(city, record, "live", searchName);
     showMessage("");
 }
 
@@ -368,17 +425,27 @@ async function handleSearch(event) {
     setBusy(true);
     showMessage("در حال جستجوی شهر…");
     try {
-        const cities = await searchCities(name);
+        let cities;
+        let cachedResults = false;
+        try {
+            cities = await searchCities(name);
+        } catch {
+            cities = findCachedCities(name);
+            if (cities.length === 0) {
+                showMessage("جستجوی شهر انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.", true);
+                return;
+            }
+            cachedResults = true;
+        }
+
         if (cities.length === 0) {
             showMessage("شهری با این نام پیدا نشد", true);
         } else if (cities.length === 1) {
-            await showCity(cities[0]);
+            await showCity(cities[0], name);
         } else {
-            renderResults(cities);
-            showMessage("");
+            renderResults(cities, name);
+            showMessage(cachedResults ? "نتایج جستجو از شهرهای ذخیره‌شده نمایش داده می‌شوند." : "");
         }
-    } catch {
-        showMessage("جستجوی شهر انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.", true);
     } finally {
         setBusy(false);
     }
@@ -388,10 +455,11 @@ async function handleSearch(event) {
 async function handleCityClick(event) {
     const button = event.target.closest("button[data-index]");
     if (button && !searchButton.disabled) {
-        const cities = event.currentTarget === recentList ? recentCities : matchingCities;
+        const isRecent = event.currentTarget === recentList;
+        const cities = isRecent ? recentCities : matchingCities;
         setBusy(true);
         try {
-            await showCity(cities[button.dataset.index]);
+            await showCity(cities[button.dataset.index], isRecent ? "" : matchingSearchName);
         } finally {
             setBusy(false);
         }

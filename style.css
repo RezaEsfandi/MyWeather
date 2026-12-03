@@ -232,6 +232,10 @@ button:disabled {
     color: var(--muted);
 }
 
+#city-input:placeholder-shown {
+    direction: rtl;
+}
+
 .search-button {
     min-height: 2.9rem;
     padding-inline: clamp(0.8rem, 3vw, 1.6rem);
@@ -603,5 +607,4 @@ button:disabled {
         grid-template-columns: minmax(0, 1fr) minmax(5rem, 33%);
         gap: 0.5rem;
     }
-}
 }
