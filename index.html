@@ -15,6 +15,11 @@
                 <span class="brand-icon" aria-hidden="true">☀</span>
                 <h1>هوای شهر من</h1>
             </div>
+            <button type="button" id="unit-button" class="unit-button" dir="ltr" data-unit="C"
+                aria-label="واحد دما سلسیوس است. تغییر به فارنهایت">
+                <span class="unit-celsius" aria-hidden="true">°C</span>
+                <span class="unit-fahrenheit" aria-hidden="true">°F</span>
+            </button>
         </div>
     </header>
 
@@ -33,6 +38,10 @@
             <section id="city-results" class="city-results" aria-labelledby="results-title" hidden>
                 <h3 id="results-title">شهر موردنظر را انتخاب کنید</h3>
                 <ul id="results-list" class="results-list"></ul>
+            </section>
+            <section id="recent-cities" class="recent-cities" aria-labelledby="recent-title" hidden>
+                <h3 id="recent-title">شهرهای اخیر</h3>
+                <ul id="recent-list" class="recent-list"></ul>
             </section>
         </section>
 
@@ -63,7 +72,7 @@
                 </div>
             </div>
             <dl class="weather-details">
-                <div><dt>دمای احساسی</dt><dd id="feels-like"></dd></div>
+                <div><dt>دمای احساسی</dt><dd><bdi id="feels-like" dir="ltr"></bdi></dd></div>
                 <div><dt>رطوبت نسبی</dt><dd id="humidity"></dd></div>
                 <div><dt>سرعت باد</dt><dd id="wind"></dd></div>
             </dl>

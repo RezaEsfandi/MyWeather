@@ -109,6 +109,36 @@ button:disabled {
     font-size: clamp(1.05rem, 3.8vw, 1.3rem);
 }
 
+.unit-button {
+    display: flex;
+    flex-shrink: 0;
+    gap: 0.15rem;
+    padding: 0.2rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: #f1f6fe;
+    color: var(--muted);
+}
+
+.unit-button span {
+    display: grid;
+    place-items: center;
+    min-width: 2rem;
+    min-height: 2.15rem;
+    border-radius: 0.5rem;
+    font-weight: bold;
+}
+
+.unit-button:hover {
+    border-color: #93b3eb;
+}
+
+.unit-button[data-unit="C"] .unit-celsius,
+.unit-button[data-unit="F"] .unit-fahrenheit {
+    background: var(--blue);
+    color: white;
+}
+
 /* Search, messages, and matching cities. */
 .dashboard {
     display: grid;
@@ -259,18 +289,62 @@ button:disabled {
     font-size: 0.88rem;
 }
 
+/* Recent city shortcuts and the currently displayed city. */
+.recent-cities {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.7rem;
+    margin-block-start: 0.9rem;
+}
+
+.recent-cities h3 {
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+
+.recent-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.recent-list li {
+    min-width: 0;
+}
+
+.recent-button {
+    min-height: 2.15rem;
+    padding: 0.16rem 0.72rem;
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+    background: #f7faff;
+    color: var(--blue-dark);
+    font-size: 0.88rem;
+    overflow-wrap: anywhere;
+}
+
+.recent-button:hover:not(:disabled),
+.recent-button[aria-current="true"] {
+    border-color: #93b3eb;
+    background: #e8f1ff;
+}
+
 /* Current conditions, day and night backgrounds, and empty view. */
 .empty-view,
 .current-weather {
     overflow: hidden;
     padding: clamp(1rem, 4vw, 2.15rem);
     border-radius: 1.45rem;
+    background-color: #215ac0;
     color: white;
     box-shadow: 0 13px 35px rgb(31 84 164 / 18%);
 }
 
 .empty-view,
-.current-weather,
 .weather-day {
     background: linear-gradient(120deg, #123f97, #215ac0 67%, #2f70cf);
 }

@@ -6,6 +6,9 @@ const searchButton = document.querySelector("#search-button");
 const message = document.querySelector("#message");
 const cityResults = document.querySelector("#city-results");
 const resultsList = document.querySelector("#results-list");
+const recentSection = document.querySelector("#recent-cities");
+const recentList = document.querySelector("#recent-list");
+const unitButton = document.querySelector("#unit-button");
 const emptyView = document.querySelector("#empty-view");
 const currentWeather = document.querySelector("#current-weather");
 const currentTitle = document.querySelector("#current-title");
@@ -27,6 +30,8 @@ const numberFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 }
 const weekdayFormat = new Intl.DateTimeFormat("fa-IR", { weekday: "long", timeZone: "UTC" });
 const receiptFormat = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" });
 const cacheDuration = 30 * 60 * 1000;
+const unitKey = "myweather:temperature-unit";
+const recentKey = "myweather:recent-cities";
 const unknownCondition = { label: "نامشخص", icon: "❔" };
 const weatherGroups = [
     { codes: [0], label: "صاف", icon: "☀️", nightIcon: "🌙" },
@@ -41,6 +46,10 @@ const weatherGroups = [
     { codes: [95, 96, 99], label: "رعد و برق", icon: "⛈️" }
 ];
 let matchingCities = [];
+let displayedWeather = null;
+let unit = readStorage(unitKey) === "F" ? "F" : "C";
+const savedCities = readStorage(recentKey);
+let recentCities = Array.isArray(savedCities) ? savedCities.filter(isValidCity).slice(0, 5) : [];
 
 // Show search feedback in the page and announce it to screen readers.
 function showMessage(text, isError = false) {
@@ -52,7 +61,7 @@ function showMessage(text, isError = false) {
 function setBusy(isBusy) {
     searchButton.disabled = isBusy;
     searchForm.setAttribute("aria-busy", String(isBusy));
-    for (const button of resultsList.querySelectorAll("button")) {
+    for (const button of document.querySelectorAll("#results-list button, #recent-list button")) {
         button.disabled = isBusy;
     }
 }
@@ -102,6 +111,42 @@ function renderResults(cities) {
         resultsList.append(item);
     }
     cityResults.hidden = cities.length === 0;
+}
+
+// Show recent city shortcuts using the coordinates already saved locally.
+function renderRecentCities() {
+    recentList.replaceChildren();
+    for (const [index, city] of recentCities.entries()) {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        const name = document.createElement("bdi");
+        button.type = "button";
+        button.className = "recent-button";
+        button.dataset.index = index;
+        if (displayedWeather && weatherKey(displayedWeather.city) === weatherKey(city)) {
+            button.setAttribute("aria-current", "true");
+        }
+        name.textContent = city.name;
+        button.append(name);
+        item.append(button);
+        recentList.append(item);
+    }
+    recentSection.hidden = recentCities.length === 0;
+}
+
+// Keep the newest five distinct cities, moving a revisit to the front.
+function rememberCity(city) {
+    const { name, latitude, longitude, country, admin1 } = city;
+    const key = weatherKey(city);
+    const next = [{ name, latitude, longitude, country, admin1 }];
+    for (const previous of recentCities) {
+        if (next.length < 5 && weatherKey(previous) !== key) {
+            next.push(previous);
+        }
+    }
+    recentCities = next;
+    saveStorage(recentKey, recentCities);
+    renderRecentCities();
 }
 
 // Get weather at the selected coordinates using the city's local timezone.
@@ -176,6 +221,33 @@ function formatMeasurement(value, unit, separator = "") {
     return Number.isFinite(value) ? `${numberFormat.format(value)}${separator}${unit}` : "—";
 }
 
+// Convert only the displayed value and keep saved temperatures in Celsius.
+function formatTemperature(celsius) {
+    if (!Number.isFinite(celsius)) {
+        return "—";
+    }
+    const value = unit === "F" ? celsius * 9 / 5 + 32 : celsius;
+    return formatMeasurement(value, `°${unit}`);
+}
+
+// Show the current unit and announce what pressing the button will do.
+function updateUnitButton() {
+    unitButton.dataset.unit = unit;
+    unitButton.setAttribute("aria-label", unit === "F" ?
+        "واحد دما فارنهایت است. تغییر به سلسیوس" : "واحد دما سلسیوس است. تغییر به فارنهایت");
+}
+
+// Redraw the displayed weather from Celsius without requesting it again.
+function toggleUnit() {
+    unit = unit === "C" ? "F" : "C";
+    saveStorage(unitKey, unit);
+    updateUnitButton();
+    if (displayedWeather) {
+        renderCurrent(displayedWeather.city, displayedWeather.data.current);
+        renderForecast(displayedWeather.data.daily);
+    }
+}
+
 // Render current measurements and apply the day or night class.
 function renderCurrent(city, current) {
     const condition = getWeatherCondition(current.weather_code);
@@ -184,10 +256,10 @@ function renderCurrent(city, current) {
 
     currentCity.textContent = city.name;
     currentCountry.textContent = city.country || "کشور نامشخص";
-    currentTemperature.textContent = formatMeasurement(current.temperature_2m, "°C");
+    currentTemperature.textContent = formatTemperature(current.temperature_2m);
     currentDescription.textContent = condition.label;
     currentIcon.textContent = isNight ? condition.nightIcon || condition.icon : condition.icon;
-    feelsLike.textContent = formatMeasurement(current.apparent_temperature, "°C");
+    feelsLike.textContent = formatTemperature(current.apparent_temperature);
     humidity.textContent = formatMeasurement(current.relative_humidity_2m, "٪");
     wind.textContent = formatMeasurement(current.wind_speed_10m, "کیلومتر بر ساعت", " ");
     currentWeather.classList.toggle("weather-day", isDay);
@@ -220,8 +292,8 @@ function renderForecast(daily) {
         icon.setAttribute("aria-label", condition.label);
         icon.title = condition.label;
         icon.classList.toggle("forecast-icon-unknown", isUnknown);
-        card.querySelector(".forecast-high").textContent = formatMeasurement(daily.temperature_2m_max?.[index], "°C");
-        card.querySelector(".forecast-low").textContent = formatMeasurement(daily.temperature_2m_min?.[index], "°C");
+        card.querySelector(".forecast-high").textContent = formatTemperature(daily.temperature_2m_max?.[index]);
+        card.querySelector(".forecast-low").textContent = formatTemperature(daily.temperature_2m_min?.[index]);
         card.querySelector(".forecast-rain").textContent = `بارش ${rain}`;
         cards.append(card);
     }
@@ -231,6 +303,7 @@ function renderForecast(daily) {
 
 // Render both weather panels and identify cached or outdated data.
 function renderWeather(city, record, source) {
+    displayedWeather = { city, data: record.data };
     renderCurrent(city, record.data.current);
     renderForecast(record.data.daily);
 
@@ -240,6 +313,7 @@ function renderWeather(city, record, source) {
         `حافظهٔ موقت · ${numberFormat.format(ageInMinutes)} دقیقه پیش` : "آخرین دریافت";
     receivedTime.dateTime = new Date(record.receivedAt).toISOString();
     receivedTime.textContent = receiptFormat.format(record.receivedAt);
+    rememberCity(city);
     renderResults([]);
     currentTitle.focus({ preventScroll: true });
 }
@@ -310,13 +384,14 @@ async function handleSearch(event) {
     }
 }
 
-// Select the city represented by a result button.
-async function handleResultClick(event) {
+// Load the city represented by a search result or recent city button.
+async function handleCityClick(event) {
     const button = event.target.closest("button[data-index]");
     if (button && !searchButton.disabled) {
+        const cities = event.currentTarget === recentList ? recentCities : matchingCities;
         setBusy(true);
         try {
-            await showCity(matchingCities[button.dataset.index]);
+            await showCity(cities[button.dataset.index]);
         } finally {
             setBusy(false);
         }
@@ -324,4 +399,8 @@ async function handleResultClick(event) {
 }
 
 searchForm.addEventListener("submit", handleSearch);
-resultsList.addEventListener("click", handleResultClick);
+resultsList.addEventListener("click", handleCityClick);
+recentList.addEventListener("click", handleCityClick);
+unitButton.addEventListener("click", toggleUnit);
+updateUnitButton();
+renderRecentCities();
