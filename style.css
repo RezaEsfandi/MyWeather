@@ -7,7 +7,7 @@
     font-display: swap;
 }
 
-/* Color palette and base typography. */
+/* Define shared colors and typography for the page. */
 :root {
     color-scheme: light;
     --ink: #122541;
@@ -19,6 +19,7 @@
     --shadow: 0 8px 26px rgb(23 61 114 / 8%);
 }
 
+/* Set shared page defaults, reset spacing, and style common controls and focus states. */
 * {
     box-sizing: border-box;
 }
